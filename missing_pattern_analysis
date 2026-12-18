@@ -1,0 +1,76 @@
+
+import pandas as pd
+import os
+
+files = {
+    "Royapuram": "data/Royapuram.csv",
+    "Arumbakkam": "data/Arumbakkam.csv",
+    "Perungudi": "data/Perungudi.csv",
+    "Velachery": "data/Velachery.csv"
+}
+
+pollutants = [
+    "PM2.5 (µg/m³)",
+    "PM10 (µg/m³)",
+    "NO (µg/m³)",
+    "NO2 (µg/m³)",
+    "NOx (ppb)",
+    "NH3 (µg/m³)",
+    "SO2 (µg/m³)"
+]
+
+for area, path in files.items():
+
+    if not os.path.exists(path):
+        print(area, "- FILE NOT FOUND")
+        continue
+
+    df = pd.read_csv(path)
+
+    df["Timestamp"] = pd.to_datetime(
+        df["Timestamp"], errors="coerce", utc=True
+    )
+
+    df = df.dropna(subset=["Timestamp"])
+    df = df.sort_values("Timestamp")
+
+    print("\n" + "=" * 65)
+    print("MISSING PATTERN:", area.upper())
+    print("=" * 65)
+
+    for col in pollutants:
+
+        if col not in df.columns:
+            continue
+
+        missing = df[col].isna()
+
+        if missing.sum() == 0:
+            continue
+
+        # Identify consecutive missing readings
+        groups = missing.ne(missing.shift()).cumsum()
+
+        missing_groups = (
+            df.loc[missing]
+            .groupby(groups[missing])
+            .agg(
+                Missing_Readings=(col, "size"),
+                Start_Time=("Timestamp", "min"),
+                End_Time=("Timestamp", "max")
+            )
+        )
+
+        print("\n", col)
+        print("Total missing:", missing.sum())
+        print("Longest continuous missing gap:",
+              missing_groups["Missing_Readings"].max(),
+              "readings")
+
+        print("Number of separate missing periods:",
+              len(missing_groups))
+
+        print("First 3 missing periods:")
+        print(missing_groups.head(3).to_string())
+
+print("\nMISSING PATTERN ANALYSIS COMPLETED")
